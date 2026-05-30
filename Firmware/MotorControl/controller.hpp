@@ -43,7 +43,14 @@ public:
         uint8_t axis_to_mirror = -1;
         float mirror_ratio = 1.0f;
         uint8_t load_encoder_axis = -1;  // default depends on Axis number and is set in load_configuration()
-
+        float kp_impedance = 0.0f ;     // 虚拟弹簧刚度 (Kp)
+        float kd_impedance = 0.0f ;     // 虚拟阻尼 (Kd)
+        bool torque_use_can = false;
+        bool torque_use_other_axis = false;
+        bool is_imu_aligned = false;
+        float master_gear_ratio = 7.5f;
+        float slave_gear_ratio = 10.0f;
+        uint8_t torque_axis = -1;
         // custom setters
         Controller* parent;
         void set_input_filter_bandwidth(float value) { input_filter_bandwidth = value; parent->update_filter_gains(); }
@@ -107,8 +114,6 @@ public:
     // --- ESP32 传入的阻抗控制参数 ---
     float knee_pos_estimated_ = 0.0f;//电机位置转换成膝关节角度
     float knee_vel_estimated_ = 0.0f;//电机速度转换成膝关节速度
-    float kp_impedance_ ;     // 虚拟弹簧刚度 (Kp)
-    float kd_impedance_ ;     // 虚拟阻尼 (Kd)
     float torque_ff_ = 0.0f;  
     float knee_pos_setpoint_ = 0.0f;
     float knee_vel_setpoint_ = 0.0f;
@@ -119,7 +124,7 @@ public:
     float master_gear_ratio_ = 7.5f;
     float slave_gear_ratio_ = 10.0f;
     float testpoint_ = 0.0f;
-    uint8_t torque_axis_ = -1;
+    
 
     // Sine wave torque injection for bandwidth testing
     float sine_freq_ = 1.0f;           // [Hz] test frequency, 0.5-30
@@ -129,6 +134,16 @@ public:
     uint32_t sine_cycles_done_ = 0;    // readonly - completed cycles
     bool sine_running_ = false;        // write True to start; auto-clears when done
     uint32_t sine_div_count_ = 0;      // internal 8kHz->500Hz divider counter
+
+    // Chirp (linear frequency sweep) torque injection for system identification
+    float chirp_freq_start_ = 1.0f;    // [Hz] sweep start frequency
+    float chirp_freq_end_ = 50.0f;     // [Hz] sweep end frequency
+    float chirp_duration_ = 10.0f;     // [s]  total sweep duration
+    float chirp_amplitude_ = 0.0f;     // [Nm] torque amplitude
+    bool chirp_running_ = false;       // write True to start; auto-clears when done
+    float chirp_time_ = 0.0f;          // [s]  readonly - elapsed time within sweep
+    float chirp_phase_acc_ = 0.0f;     // [rad] readonly - accumulated phase
+    uint32_t chirp_div_count_ = 0;     // internal 8kHz->500Hz divider counter
 
 
     

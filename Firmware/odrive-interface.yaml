@@ -653,19 +653,12 @@ interfaces:
       # lyy
       knee_pos_estimated: float32
       knee_vel_estimated: float32
-      kp_impedance: float32
-      kd_impedance: float32
-      torque_ff: float32 
+      torque_ff: float32
       knee_pos_setpoint: float32
       knee_vel_setpoint: float32
       joint_zero_offset: float32
-      torque_use_can: bool
-      is_imu_aligned: bool
-      master_gear_ratio: float32
-      slave_gear_ratio : float32
       max_impedance_torque: float32
-      testpoint : float32
-      torque_use_other_axis: bool
+      testpoint: float32
       # Sine torque injection for bandwidth testing
       sine_freq: float32
       sine_amplitude: float32
@@ -673,6 +666,14 @@ interfaces:
       sine_phase: readonly float32
       sine_cycles_done: readonly uint32
       sine_running: bool
+      # Chirp (linear frequency sweep) torque injection for system identification
+      chirp_freq_start: float32
+      chirp_freq_end: float32
+      chirp_duration: float32
+      chirp_amplitude: float32
+      chirp_running: bool
+      chirp_time: readonly float32
+      chirp_phase_acc: readonly float32
       config:
         c_is_class: False
         attributes:
@@ -726,6 +727,15 @@ interfaces:
             type: float32
             unit: 1/s
             c_setter: set_input_filter_bandwidth
+          # lyy - impedance control parameters (persistent)
+          kp_impedance: float32
+          kd_impedance: float32
+          torque_use_can: bool
+          torque_use_other_axis: bool
+          is_imu_aligned: bool
+          master_gear_ratio: float32
+          slave_gear_ratio: float32
+          torque_axis: uint8
           anticogging:
             c_is_class: False
             attributes:
@@ -1058,6 +1068,8 @@ valuetypes:
       Impedance:
       TorqueSine:
         brief: Internal sine wave torque injection for bandwidth testing.
+      TorqueChirp:
+        brief: Linear frequency-sweep (chirp) torque injection for system identification.
 
   ODrive.Motor.MotorType:
     values:

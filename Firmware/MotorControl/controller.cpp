@@ -231,10 +231,10 @@ bool Controller::update(float* torque_setpoint_output) {
             sine_div_count_ = 0;
 
             torque_setpoint_ = sine_amplitude_ * sinf(sine_phase_);
-            if (torque_use_other_axis_) {
+            if (config_.torque_use_other_axis) {
                 // 巧妙计算另一个轴的索引：当前是 0 就找 1，当前是 1 就找 0
-                size_t other_axis_num = 1 - axis_->axis_num_; 
-                
+                size_t other_axis_num = 1 - axis_->axis_num_;
+
                 if (other_axis_num < AXIS_COUNT) {
                     // 直接把计算好的力矩，塞给另一个轴的 input_torque_
                     axes[other_axis_num]->controller_.input_torque_ = torque_setpoint_*0.75;
@@ -248,14 +248,58 @@ bool Controller::update(float* torque_setpoint_output) {
                     sine_cycles_done_ = 0;
                     sine_phase_ = 0.0f;
                     torque_setpoint_ = 0.0f;
-                    if (torque_use_other_axis_) {
+                    if (config_.torque_use_other_axis) {
                         // 巧妙计算另一个轴的索引：当前是 0 就找 1，当前是 1 就找 0
-                        size_t other_axis_num = 1 - axis_->axis_num_; 
-                        
+                        size_t other_axis_num = 1 - axis_->axis_num_;
+
                         if (other_axis_num < AXIS_COUNT) {
                             // 直接把计算好的力矩，塞给另一个轴的 input_torque_
                             axes[other_axis_num]->controller_.input_torque_ = torque_setpoint_*0.75;
                         }
+                    }
+                }
+            }
+        } break;
+        case INPUT_MODE_TORQUE_CHIRP: {
+            // Linear chirp: T(t) = A·sin(φ(t))
+            // f(t) = f_start + (f_end - f_start) * t / T_dur  (instantaneous frequency)
+            // φ accumulates as: dφ = 2π·f(t)·dt  at 500 Hz
+            config_.control_mode = CONTROL_MODE_TORQUE_CONTROL;
+            if (!chirp_running_) {
+                torque_setpoint_ = 0.0f;
+                break;
+            }
+            const uint32_t CHIRP_DIV = (uint32_t)(current_meas_hz / 500.0f + 0.5f); // = 16
+            if (++chirp_div_count_ < CHIRP_DIV) {
+                break;
+            }
+            chirp_div_count_ = 0;
+
+            const float dt = 1.0f / 500.0f;
+            float t = chirp_time_;
+            float T_dur = (chirp_duration_ > 0.0f) ? chirp_duration_ : 1.0f;
+            float f_inst = chirp_freq_start_ + (chirp_freq_end_ - chirp_freq_start_) * (t / T_dur);
+
+            torque_setpoint_ = chirp_amplitude_ * sinf(chirp_phase_acc_);
+            if (config_.torque_use_other_axis) {
+                size_t other_axis_num = 1 - axis_->axis_num_;
+                if (other_axis_num < AXIS_COUNT) {
+                    axes[other_axis_num]->controller_.input_torque_ = torque_setpoint_ * 0.75f;
+                }
+            }
+
+            chirp_phase_acc_ += 2.0f * M_PI * f_inst * dt;
+            chirp_time_ += dt;
+
+            if (chirp_time_ >= T_dur) {
+                chirp_running_ = false;
+                chirp_time_ = 0.0f;
+                chirp_phase_acc_ = 0.0f;
+                torque_setpoint_ = 0.0f;
+                if (config_.torque_use_other_axis) {
+                    size_t other_axis_num = 1 - axis_->axis_num_;
+                    if (other_axis_num < AXIS_COUNT) {
+                        axes[other_axis_num]->controller_.input_torque_ = 0.0f;
                     }
                 }
             }
@@ -267,8 +311,8 @@ bool Controller::update(float* torque_setpoint_output) {
             testpoint_ = 1;
 
             // 【新增安全保护】获取配置的减速比，防止除以 0 导致单片机宕机
-            float m_gear = (master_gear_ratio_ != 0.0f) ? master_gear_ratio_ : 1.0f;
-            float s_gear = (slave_gear_ratio_ != 0.0f) ? slave_gear_ratio_ : 1.0f;
+            float m_gear = (config_.master_gear_ratio != 0.0f) ? config_.master_gear_ratio : 1.0f;
+            float s_gear = (config_.slave_gear_ratio  != 0.0f) ? config_.slave_gear_ratio  : 1.0f;
             testpoint_ += 10*m_gear;
 
             // 2. 读取当前轴的反馈
@@ -291,8 +335,8 @@ bool Controller::update(float* torque_setpoint_output) {
             float vel_error = knee_vel_setpoint_ - knee_vel_estimated_;
 
             // 4. 阻抗公式计算总扭矩 (这是关节输出端需要的总扭矩)
-            float total_torque = (kp_impedance_ * pos_error) + 
-                                 (kd_impedance_ * vel_error) + 
+            float total_torque = (config_.kp_impedance * pos_error) +
+                                 (config_.kd_impedance * vel_error) +
                                  torque_ff_;
             testpoint_ += total_torque;
             // 5. 绝对安全限幅
@@ -308,17 +352,17 @@ bool Controller::update(float* torque_setpoint_output) {
             float slave_motor_torque  = (total_torque * 0.57f) / s_gear; 
 
             // 7. 本地 (主板) 执行属于自己的力矩
-            if (torque_use_can_) {
+            if (config_.torque_use_can) {
                 // 双电机模式：主板只出自己的那份力
-                torque_setpoint_ = master_motor_torque; 
+                torque_setpoint_ = master_motor_torque;
             } else {
                 // 单电机模式：主板独自承担所有力矩（全折算给主电机）
-                torque_setpoint_ = total_torque / m_gear; 
+                torque_setpoint_ = total_torque / m_gear;
             }
             vel_setpoint_ = 0.0f; // 清零，防止速度前馈作祟
 
             // 8. 通过 CAN 将剩下的力矩发给从板
-            if (torque_use_can_) {
+            if (config_.torque_use_can) {
                 can_Message_t txmsg;
                 uint32_t slave_node_id = 1; 
                 
@@ -334,10 +378,10 @@ bool Controller::update(float* torque_setpoint_output) {
                 }
             }
             // 9. 【新增】板内跨轴协同：将从机力矩发给另一个轴
-            if (torque_use_other_axis_) {
+            if (config_.torque_use_other_axis) {
                 // 巧妙计算另一个轴的索引：当前是 0 就找 1，当前是 1 就找 0
-                size_t other_axis_num = 1 - axis_->axis_num_; 
-                
+                size_t other_axis_num = 1 - axis_->axis_num_;
+
                 if (other_axis_num < AXIS_COUNT) {
                     // 直接把计算好的力矩，塞给另一个轴的 input_torque_
                     axes[other_axis_num]->controller_.input_torque_ = slave_motor_torque;

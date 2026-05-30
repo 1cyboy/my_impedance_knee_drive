@@ -48,6 +48,8 @@ INPUT_MODE_TRAP_TRAJ                     = 5
 INPUT_MODE_TORQUE_RAMP                   = 6
 INPUT_MODE_MIRROR                        = 7
 INPUT_MODE_IMPEDANCE                     = 8
+INPUT_MODE_TORQUE_SINE                   = 9
+INPUT_MODE_TORQUE_CHIRP                  = 10
 
 # ODrive.Motor.MotorType
 MOTOR_TYPE_HIGH_CURRENT                  = 0
