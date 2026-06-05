@@ -659,6 +659,8 @@ interfaces:
       joint_zero_offset: float32
       max_impedance_torque: float32
       testpoint: float32
+      # DC bias for sine/chirp modes to preload joint and remove backlash
+      torque_dc_bias: float32
       # Sine torque injection for bandwidth testing
       sine_freq: float32
       sine_amplitude: float32

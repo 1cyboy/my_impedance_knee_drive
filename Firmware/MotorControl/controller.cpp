@@ -230,7 +230,7 @@ bool Controller::update(float* torque_setpoint_output) {
             }
             sine_div_count_ = 0;
 
-            torque_setpoint_ = sine_amplitude_ * sinf(sine_phase_);
+            torque_setpoint_ = torque_dc_bias_ + sine_amplitude_ * sinf(sine_phase_);
             if (config_.torque_use_other_axis) {
                 // 巧妙计算另一个轴的索引：当前是 0 就找 1，当前是 1 就找 0
                 size_t other_axis_num = 1 - axis_->axis_num_;
@@ -280,7 +280,7 @@ bool Controller::update(float* torque_setpoint_output) {
             float T_dur = (chirp_duration_ > 0.0f) ? chirp_duration_ : 1.0f;
             float f_inst = chirp_freq_start_ + (chirp_freq_end_ - chirp_freq_start_) * (t / T_dur);
 
-            torque_setpoint_ = chirp_amplitude_ * sinf(chirp_phase_acc_);
+            torque_setpoint_ = torque_dc_bias_ + chirp_amplitude_ * sinf(chirp_phase_acc_);
             if (config_.torque_use_other_axis) {
                 size_t other_axis_num = 1 - axis_->axis_num_;
                 if (other_axis_num < AXIS_COUNT) {

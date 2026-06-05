@@ -126,6 +126,9 @@ public:
     float testpoint_ = 0.0f;
     
 
+    // DC bias shared by sine and chirp modes to preload the joint and remove backlash
+    float torque_dc_bias_ = 0.0f;      // [Nm] constant offset added to sine/chirp output
+
     // Sine wave torque injection for bandwidth testing
     float sine_freq_ = 1.0f;           // [Hz] test frequency, 0.5-30
     float sine_amplitude_ = 0.0f;      // [Nm] torque amplitude
