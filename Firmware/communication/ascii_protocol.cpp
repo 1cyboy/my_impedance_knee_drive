@@ -133,7 +133,13 @@ void ASCII_protocol_process_line(const uint8_t* buffer, size_t len, StreamSink& 
             axis->controller_.input_pos_updated();
             axis->watchdog_feed();
         }
-
+        //lyy dfu功能
+    } else if (cmd[0] == 'd') { // DFU mode
+        if (len == 1) { // Ensure no extra arguments
+            odrv.enter_dfu_mode();
+        } else {
+            respond(response_channel, use_checksum, "invalid command format");
+        }
     } else if (cmd[0] == 'v') { // velocity control
         unsigned motor_number;
         float vel_setpoint, torque_feed_forward;
@@ -217,10 +223,34 @@ void ASCII_protocol_process_line(const uint8_t* buffer, size_t len, StreamSink& 
         // respond(response_channel, use_checksum, "Signature: %#x", STM_ID_GetSignature());
         // respond(response_channel, use_checksum, "Revision: %#x", STM_ID_GetRevision());
         // respond(response_channel, use_checksum, "Flash Size: %#x KiB", STM_ID_GetFlashSize());
-        respond(response_channel, use_checksum, "Hardware version: %d.%d-%dV", odrv.hw_version_major_, odrv.hw_version_minor_, odrv.hw_version_variant_);
-        respond(response_channel, use_checksum, "Firmware version: %d.%d.%d", odrv.fw_version_major_, odrv.fw_version_minor_, odrv.fw_version_revision_);
-        respond(response_channel, use_checksum, "Serial number: %s", serial_number_str);
+        //lyy
+        if (cmd[1] == 'm')
+        {
+            unsigned motor_number;
+            float current_imu_angle;
+            int numscan = sscanf(cmd, "imu %u %f", &motor_number, &current_imu_angle);
+            if (numscan < 2) {
+                respond(response_channel, use_checksum, "invalid command format");
+            } else if (motor_number >= AXIS_COUNT) {
+                respond(response_channel, use_checksum, "invalid motor %u", motor_number);
+            } else {
+                Axis* axis = axes[motor_number];
+                // 0.5.1 里 pos_estimate_ 是普通 float, 不是 optional, 直接用
+                float motor_pos = axis->encoder_.pos_estimate_;
 
+                float const GEAR_RATIO = 7.50f;
+                float uncalibrated_joint_pos = (motor_pos * 360.0f) / GEAR_RATIO;
+                axis->controller_.joint_zero_offset_ = uncalibrated_joint_pos - current_imu_angle;
+                axis->controller_.is_imu_aligned_ = true;
+
+                respond(response_channel, use_checksum, "IMU Aligned. Offset: %f",
+                        (double)axis->controller_.joint_zero_offset_);
+            }
+        }else{
+            respond(response_channel, use_checksum, "Hardware version: %d.%d-%dV", odrv.hw_version_major_, odrv.hw_version_minor_, odrv.hw_version_variant_);
+            respond(response_channel, use_checksum, "Firmware version: %d.%d.%d", odrv.fw_version_major_, odrv.fw_version_minor_, odrv.fw_version_revision_);
+            respond(response_channel, use_checksum, "Serial number: %s", serial_number_str);
+        }
     } else if (cmd[0] == 's'){ // System
         if(cmd[1] == 's') { // Save config
             odrv.save_configuration();
@@ -268,16 +298,56 @@ void ASCII_protocol_process_line(const uint8_t* buffer, size_t len, StreamSink& 
             }
         }
 
-    } else if (cmd[0] == 'u') { // Update axis watchdog. 
+    } else if (cmd[0] == 'u') { // Update axis watchdog.
         unsigned motor_number;
         int numscan = sscanf(cmd, "u %u", &motor_number);
-        if(numscan < 1){
+        if (numscan < 1) {
             respond(response_channel, use_checksum, "invalid command format");
         } else if (motor_number >= AXIS_COUNT) {
             respond(response_channel, use_checksum, "invalid motor %u", motor_number);
-        }else {
+        } else {
             axes[motor_number]->watchdog_feed();
         }
+
+    //lyy 专属连续阻抗控制指令 —— 必须放在 cmd[0] != 0 兜底分支之前
+//lyy 专属连续阻抗控制指令 —— 必须放在 cmd[0] != 0 兜底分支之前
+} else if (cmd[0] == 'z') { // Custom Impedance Control
+    unsigned motor_number;
+    // 临时局部变量, 仅供 sscanf 解析用; 解析后赋给 controller 的成员/config
+    float knee_pos_setpoint = 0.0f, knee_vel_setpoint = 0.0f;
+    float kp = 0.0f, kd = 0.0f, torque_ff = 0.0f;
+
+    // 解析格式: z <电机号> <目标位置> <目标速度> <Kp> <Kd> <前馈力矩>
+    int numscan = sscanf(cmd, "z %u %f %f %f %f %f",
+                         &motor_number, &knee_pos_setpoint, &knee_vel_setpoint,
+                         &kp, &kd, &torque_ff);
+
+    // 至少需要 电机号 + 目标位置
+    if (numscan < 2) {
+        respond(response_channel, use_checksum, "invalid command format");
+    } else if (motor_number >= AXIS_COUNT) {
+        respond(response_channel, use_checksum, "invalid motor %u", motor_number);
+    } else {
+        Axis* axis = axes[motor_number];
+
+        // 直接成员: controller_.xxx_
+        axis->controller_.knee_pos_setpoint_ = knee_pos_setpoint;
+        if (numscan >= 3)
+            axis->controller_.knee_vel_setpoint_ = knee_vel_setpoint;
+
+        // 注意: kp/kd 在 Config_t 里, 访问要走 config_, 且不带下划线
+        if (numscan >= 4)
+            axis->controller_.config_.kp_impedance = kp;
+        if (numscan >= 5)
+            axis->controller_.config_.kd_impedance = kd;
+
+        // torque_ff_ 是直接成员
+        if (numscan >= 6)
+            axis->controller_.torque_ff_ = torque_ff;
+
+        // 喂狗, 防止通讯断开误判停机
+        axis->watchdog_feed();
+    }
 
     } else if (cmd[0] != 0) {
         respond(response_channel, use_checksum, "unknown command");

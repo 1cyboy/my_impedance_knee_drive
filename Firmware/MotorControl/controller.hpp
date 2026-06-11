@@ -47,7 +47,6 @@ public:
         float kd_impedance = 0.0f ;     // 虚拟阻尼 (Kd)
         bool torque_use_can = false;
         bool torque_use_other_axis = false;
-        bool is_imu_aligned = false;
         float master_gear_ratio = 7.5f;
         float slave_gear_ratio = 10.0f;
         uint8_t torque_axis = -1;
@@ -118,11 +117,7 @@ public:
     float knee_pos_setpoint_ = 0.0f;
     float knee_vel_setpoint_ = 0.0f;
     float joint_zero_offset_ = 0.0f;      // 前馈力矩 (用于重力补偿或蹬地爆发)
-    bool torque_use_can_ = false;
-    bool torque_use_other_axis_ = false;
     bool is_imu_aligned_ = false;
-    float master_gear_ratio_ = 7.5f;
-    float slave_gear_ratio_ = 10.0f;
     float testpoint_ = 0.0f;
     
 
