@@ -312,6 +312,7 @@ void ASCII_protocol_process_line(const uint8_t* buffer, size_t len, StreamSink& 
     //lyy 专属连续阻抗控制指令 —— 必须放在 cmd[0] != 0 兜底分支之前
 //lyy 专属连续阻抗控制指令 —— 必须放在 cmd[0] != 0 兜底分支之前
 } else if (cmd[0] == 'z') { // Custom Impedance Control
+    respond(response_channel, use_checksum, "ok");
     unsigned motor_number;
     // 临时局部变量, 仅供 sscanf 解析用; 解析后赋给 controller 的成员/config
     float knee_pos_setpoint = 0.0f, knee_vel_setpoint = 0.0f;
